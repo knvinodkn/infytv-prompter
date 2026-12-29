@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InfyTV Instant Prompter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--fs:58px;--lh:1.35;--blue:#55bdf5;--green:#38dda7;--panel:#102137;--line:#29425e}
+*{box-sizing:border-box}body{margin:0;background:#000;color:#f7f9fc;font-family:'Inter',Arial,sans-serif;overflow:hidden}
+.app{height:100vh;display:grid;grid-template-rows:58px 1fr 64px}
+header,footer{background:#091523;border-color:var(--line);display:flex;align-items:center;gap:11px;padding:9px 16px;z-index:5}
+header{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--line)}
+b.logo{font-size:17px}.logo i{font-style:normal;color:var(--blue)}.logo .copy{font-size:13px;color:#b7c6d7;margin-left:4px;vertical-align:super}
+.watermark{position:absolute;bottom:14px;right:18px;font-size:16px;font-weight:600;color:rgba(200,213,227,.55);pointer-events:none;z-index:2;user-select:none}
+.status{font-size:12px;color:#a9b9cb}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px}
+.spacer{flex:1}button,select,textarea,input{font:inherit}
+button{border:1px solid var(--line);background:#152942;color:white;border-radius:8px;padding:8px 12px;cursor:pointer}
+button.primary{background:var(--blue);border-color:var(--blue);color:#00131e;font-weight:700}
+main{min-height:0;display:grid;grid-template-columns:340px 1fr}
+.panel{background:var(--panel);border-right:1px solid var(--line);padding:14px;overflow:auto}
+.panel.hide{display:none}.panel.hide+.stage{grid-column:1/-1}
+.group{margin-bottom:16px}.group h3{font-size:11px;letter-spacing:1.3px;text-transform:uppercase;color:#9eb1c7;margin:0 0 8px}
+textarea{width:100%;height:260px;background:#071423;color:white;border:1px solid var(--line);border-radius:8px;padding:11px;line-height:1.45;resize:vertical}
+.row{display:flex;gap:8px;margin-top:8px}.row>*{flex:1;min-width:0}
+label{display:block;font-size:12px;color:#a9b9cb;margin:7px 0}
+input[type=range]{width:100%;accent-color:var(--blue)}
+.stage{position:relative;min-width:0;overflow:hidden}
+.scroll{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;cursor:grab;touch-action:none}.scroll.dragging{cursor:grabbing}.scroll::-webkit-scrollbar{display:none}
+.text{width:100%;max-width:1100px;margin:0 auto;padding:22vh 32px 70vh;font-family:'Inter',Arial,sans-serif;font-size:var(--fs);line-height:var(--lh);font-weight:700;user-select:none}
+.text.mirror{transform:scaleX(-1)}
+.text .line{min-height:1em;white-space:pre-wrap;word-break:break-word}
+.guide{position:absolute;top:0;left:0;right:0;height:26vh;background:rgba(255,196,0,.32);pointer-events:none;z-index:2}
+.guide .tag{position:absolute;left:16px;top:10px;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#1a1300;background:#ffc400;border:1px solid #c99800;padding:6px 10px;border-radius:99px;font-weight:700}
+.badges{position:absolute;right:14px;top:13px;display:flex;gap:7px;z-index:3}
+.badge{font-size:11px;padding:6px 10px;border:1px solid var(--line);border-radius:99px;background:#071423d9;color:#a9b9cb}
+.transport{width:44px;height:42px;font-size:18px}.speed{width:min(330px,32vw)}.small{font-size:11px;color:#93a7bd}
+
+body.guest-mode header,body.guest-mode footer,body.guest-mode aside{display:none}
+body.guest-mode .app{grid-template-rows:1fr}
+body.guest-mode main{grid-template-columns:1fr}
+
+body.guest-mode.can-ctrl footer{display:flex}
+body.guest-mode.can-ctrl .app{grid-template-rows:1fr 64px}
+body.guest-mode.can-ctrl #restoreCtrlBtn{
+  position:fixed;right:12px;bottom:76px;z-index:30;
+  background:rgba(9,21,35,0.85);color:#38dda7;border:1px solid rgba(56,221,167,0.55);
+  font-size:11px;padding:5px 10px;border-radius:6px;display:block;
+}
+#restoreCtrlBtn{display:none}
+
+#unlockBtn{
+  display:none;
+  position:fixed;left:18px;bottom:44px;z-index:40;
+  background:rgba(9,21,35,0.82);color:#38dda7;border:1px solid rgba(56,221,167,0.6);
+  font-size:11px;padding:5px 10px;border-radius:6px;
+}
+body.guest-mode #unlockBtn{display:block}
+body.guest-mode.can-ctrl #unlockBtn{bottom:76px}
+
+.toast{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);padding:10px 14px;background:#17324e;border:1px solid #315d85;border-radius:8px;opacity:0;transition:.2s;z-index:20}.toast.show{opacity:1}
+</style></head>
+<body class="guest-mode">
+<div class="app">
+<header>
+  <button id="menu">☰</button>
+  <b class="logo"><i>InfyTV</i> Instant Prompter<span class="copy">©</span></b>
+  <span class="status"><span class="dot"></span><span id="state">Ready</span></span>
+  <span class="spacer"></span>
+  <button id="mirrorTop">Mirror: Off</button>
+  <button id="lockGuest">Exit to Guest View</button>
+</header>
+<main>
+  <aside id="panel" class="panel">
+    <div class="group"><h3>Script</h3>
+      <textarea id="input">Welcome to the InfyTV live teleprompter. Click Load & Sync to sync with all guests immediately.</textarea>
+      <div class="row"><button id="load" class="primary">Load & Sync</button><button id="reset">Reset</button></div>
+    </div>
+    <div class="group"><h3>Smoothness</h3>
+      <label>Scroll softness: <b id="softVal">16</b></label>
+      <input id="soft" type="range" min="6" max="30" value="16">
+    </div>
+    <div class="group"><h3>Display</h3>
+      <label>Font size: <b id="fontVal">58 px</b></label>
+      <input id="font" type="range" min="28" max="105" value="58">
+      <label>Line spacing: <b id="lineVal">1.35</b></label>
+      <input id="line" type="range" min="1.05" max="1.9" step=".05" value="1.35">
+      <div class="row">
+        <button id="mirror">Mirror: Off</button>
+        <button id="guideBtn">Guide: On</button>
+      </div>
+    </div>
+    <div class="small">Enter PIN <b>9071</b> via <b>Ctrl</b> or <b>Shift+C</b>. Drag directly on the script to scrub live; <b>Space</b> toggles play/pause; <b>↑/↓</b> adjust speed.</div>
+  </aside>
+  <section class="stage">
+    <div class="badges">
+      <span id="modeBadge" class="badge">LIVE VIEW</span>
+      <span id="speedBadge" class="badge">2.0</span>
+    </div>
+    <div id="scroll" class="scroll">
+      <article id="text" class="text">Connecting to live prompter...</article>
+    </div>
+    <div id="guide" class="guide"><span class="tag">Eye-line zone</span></div>
+    <div class="watermark">© InfyTV</div>
+  </section>
+</main>
+<footer>
+  <button id="back" class="transport" title="Top">▲</button>
+  <button id="play" class="transport primary" title="Play / Pause (Space)">▶</button>
+  <button id="forward" class="transport" title="Bottom">▼</button>
+  <span class="small">Speed</span>
+  <input id="speed" class="speed" type="range" min="0" max="12" step=".2" value="2.0">
+  <b id="speedVal">2.0</b>
+  <span class="spacer"></span>
+  <span class="small">Drag script to scrub · Space: play/pause · ↑↓: speed</span>
+</footer>
+</div>
+<button id="unlockBtn" title="Unlock Controller (Shift+C)">Ctrl</button>
+<button id="restoreCtrlBtn" title="Show full Controller panel">Show Panel</button>
+<div id="toast" class="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const CTRL_PIN = "9071";
+const EYE_LINE_PX = 135;
+const firebaseConfig = {
+  apiKey: "AIzaSyAVEehDIA2E68jCKTQ65DyGyWKi5CxATy8",
+  authDomain: "studio-checklist.firebaseapp.com",
+  projectId: "studio-checklist",
+  storageBucket: "studio-checklist.firebasestorage.app",
+  messagingSenderId: "215155812354",
+  appId: "1:215155812354:web:d4f6cd3a5f529b922bdf1b",
+  measurementId: "G-Z56PY1VYDQ"
+};
+
+const $ = id => document.getElementById(id);
+const db = getFirestore(initializeApp(firebaseConfig));
+const roomRef = doc(db, "teleprompter_live", "main");
+
+let isCtrl = false;
+let canControl = false;
+let isDragging = false;
+let dragStartY = 0;
+let dragStartPos = 0;
+let ignoreSnapshotsUntil = 0;
+let renderedScript = null;
+
+let state = {
+  script: $("input").value,
+  playing: false,
+  speed: 2.0,
+  softness: 16,
+  fontSize: 58,
+  lineHeight: 1.35,
+  mirror: false,
+  guide: true,
+  anchorLine: 0,
+  lineOffset: 0,
+  anchorRatio: 0,
+  anchorTs: Date.now()
+};
+
+let lastSyncedSpeed = state.speed;
+let lastSyncedPlaying = state.playing;
+let pos = 0, target = 0, lastFrame = performance.now(), pushTimer = null;
+
+function toast(msg) {
+  $("toast").textContent = msg;
+  $("toast").classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => $("toast").classList.remove("show"), 1500);
+}
+function maxScroll() {
+  return Math.max(1, $("scroll").scrollHeight - $("scroll").clientHeight);
+}
+function toRatio(px) {
+  const m = $("scroll").scrollHeight - $("scroll").clientHeight;
+  if (m <= 0) return 0;
+  return Math.max(0, Math.min(1, px / m));
+}
+function renderScript(text) {
+  const safeText = text || "";
+  if (renderedScript === safeText) return;
+  renderedScript = safeText;
+  const container = $("text");
+  container.innerHTML = "";
+  const lines = safeText.split(/\r?\n/);
+  lines.forEach((ln, i) => {
+    const div = document.createElement("div");
+    div.className = "line";
+    div.dataset.i = String(i);
+    div.textContent = ln.length ? ln : "\u00A0";
+    container.appendChild(div);
+  });
+}
+function getAnchor(scrollPx) {
+  const lines = $("text").querySelectorAll(".line");
+  if (!lines.length) return { anchorLine: 0, lineOffset: 0, anchorRatio: toRatio(scrollPx) };
+  const refY = scrollPx + EYE_LINE_PX;
+  let chosen = lines[0];
+  let chosenIdx = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const el = lines[i];
+    if (el.offsetTop <= refY) {
+      chosen = el;
+      chosenIdx = i;
+    } else {
+      break;
+    }
+  }
+  const h = Math.max(1, chosen.offsetHeight);
+  const offset = Math.max(0, Math.min(1, (refY - chosen.offsetTop) / h));
+  return {
+    anchorLine: chosenIdx,
+    lineOffset: +offset.toFixed(4),
+    anchorRatio: +toRatio(scrollPx).toFixed(5)
+  };
+}
+function resolveAnchorPx(s) {
+  const sc = $("scroll");
+  const lines = $("text").querySelectorAll(".line");
+  if (typeof s.anchorLine === "number" && lines[s.anchorLine]) {
+    const el = lines[s.anchorLine];
+    const raw = el.offsetTop + (s.lineOffset || 0) * el.offsetHeight - EYE_LINE_PX;
+    return Math.max(0, Math.min(maxScroll(), raw));
+  }
+  const m = Math.max(0, sc.scrollHeight - sc.clientHeight);
+  return Math.max(0, Math.min(m, (s.anchorRatio || 0) * m));
+}
+function syncToCurrentState(snapHard = true) {
+  const elapsedSec = state.playing ? Math.max(0, (Date.now() - (state.anchorTs || Date.now())) / 1000) : 0;
+  const basePx = resolveAnchorPx(state);
+  const expectedPos = Math.min(maxScroll(), basePx + (state.speed || 0) * 20 * elapsedSec);
+  target = expectedPos;
+  if (snapHard || Math.abs(pos - expectedPos) > 24) {
+    pos = expectedPos;
+    $("scroll").scrollTop = pos;
+  }
+}
+function syncBadges() {
+  $("modeBadge").textContent = isCtrl ? "CONTROLLER" : (canControl ? "GUEST · CTRL" : "LIVE VIEW");
+  document.body.classList.toggle("can-ctrl", canControl);
+  requestAnimationFrame(() => syncToCurrentState(true));
+}
+function pushPatch(patch, immediate = false) {
+  if (!canControl) return;
+  const payload = { ...patch, anchorTs: Date.now() };
+  state = { ...state, ...payload };
+  lastSyncedSpeed = state.speed;
+  lastSyncedPlaying = state.playing;
+  ignoreSnapshotsUntil = Date.now() + 600;
+  const send = () => setDoc(roomRef, payload, { merge: true });
+  if (immediate) { clearTimeout(pushTimer); return send(); }
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(send, 40);
+}
+function pushPosition(scrollPx, extra = {}, immediate = false) {
+  pushPatch({ ...getAnchor(scrollPx), ...extra }, immediate);
+}
+
+function applyVisuals(s) {
+  renderScript(s.script);
+  document.documentElement.style.setProperty("--fs", (s.fontSize || 58) + "px");
+  document.documentElement.style.setProperty("--lh", String(s.lineHeight || 1.35));
+  $("text").classList.toggle("mirror", Boolean(s.mirror));
+  $("guide").style.display = s.guide === false ? "none" : "block";
+  $("speedBadge").textContent = Number(s.speed ?? 2.0).toFixed(1);
+  if (canControl) {
+    $("play").textContent = s.playing ? "❚❚" : "▶";
+    $("state").textContent = s.playing ? "Playing (Live)" : "Paused (Live)";
+    $("mirror").textContent = "Mirror: " + (s.mirror ? "On" : "Off");
+    $("mirrorTop").textContent = "Mirror: " + (s.mirror ? "On" : "Off");
+    $("guideBtn").textContent = "Guide: " + (s.guide === false ? "Off" : "On");
+    $("speed").value = String(s.speed ?? 2.0);
+    $("speedVal").textContent = Number(s.speed ?? 2.0).toFixed(1);
+    $("soft").value = String(s.softness ?? 16);
+    $("softVal").textContent = String(s.softness ?? 16);
+    $("font").value = String(s.fontSize ?? 58);
+    $("fontVal").textContent = (s.fontSize ?? 58) + " px";
+    $("line").value = String(s.lineHeight ?? 1.35);
+    $("lineVal").textContent = String(s.lineHeight ?? 1.35);
+  }
+}
+
+function unlockController() {
+  const pin = prompt("Enter Controller PIN:");
+  if (pin !== CTRL_PIN) {
+    if (pin !== null) toast("Wrong PIN");
+    return;
+  }
+  canControl = true;
+  isCtrl = true;
+  document.body.classList.remove("guest-mode");
+  $("input").value = state.script || "";
+  applyVisuals(state);
+  syncBadges();
+  toast("Controller unlocked");
+}
+function lockToGuest() {
+  isCtrl = false;
+  document.body.classList.add("guest-mode");
+  syncBadges();
+  toast(canControl ? "Guest mode (bottom bar & keys active)" : "Guest view");
+}
+function restoreFullController() {
+  if (!canControl) return;
+  isCtrl = true;
+  document.body.classList.remove("guest-mode");
+  syncBadges();
+}
+
+$("unlockBtn").onclick = unlockController;
+$("restoreCtrlBtn").onclick = restoreFullController;
+$("lockGuest").onclick = lockToGuest;
+$("menu").onclick = () => {
+  $("panel").classList.toggle("hide");
+  requestAnimationFrame(() => syncToCurrentState(true));
+};
+
+$("load").onclick = () => {
+  pos = target = 0;
+  $("scroll").scrollTop = 0;
+  pushPatch({ script: $("input").value, playing: false, anchorLine: 0, lineOffset: 0, anchorRatio: 0 }, true);
+  toast("Script synced live");
+};
+$("reset").onclick = () => {
+  pos = target = 0;
+  $("scroll").scrollTop = 0;
+  pushPatch({ playing: false, anchorLine: 0, lineOffset: 0, anchorRatio: 0 }, true);
+};
+$("play").onclick = () => {
+  const curPos = $("scroll").scrollTop;
+  pos = target = curPos;
+  pushPosition(curPos, { playing: !state.playing }, true);
+};
+$("back").onclick = () => { pos = target = 0; pushPatch({ anchorLine: 0, lineOffset: 0, anchorRatio: 0 }, true); };
+$("forward").onclick = () => { const m = maxScroll(); pos = target = m; pushPosition(m, {}, true); };
+$("speed").oninput = e => {
+  const sp = Number(e.target.value);
+  $("speedVal").textContent = sp.toFixed(1);
+  const curPos = $("scroll").scrollTop;
+  pos = target = curPos;
+  pushPosition(curPos, { speed: sp });
+};
+$("soft").oninput = e => pushPatch({ softness: Number(e.target.value) });
+$("font").oninput = e => {
+  pushPatch({ fontSize: Number(e.target.value) });
+  requestAnimationFrame(() => syncToCurrentState(true));
+};
+$("line").oninput = e => {
+  pushPatch({ lineHeight: Number(e.target.value) });
+  requestAnimationFrame(() => syncToCurrentState(true));
+};
+const toggleMirror = () => pushPatch({ mirror: !state.mirror }, true);
+$("mirror").onclick = toggleMirror;
+$("mirrorTop").onclick = toggleMirror;
+$("guideBtn").onclick = () => pushPatch({ guide: state.guide === false }, true);
+
+const sc = $("scroll");
+sc.addEventListener("mousedown", e => {
+  if (!canControl || e.button !== 0) return;
+  isDragging = true;
+  dragStartY = e.clientY;
+  dragStartPos = sc.scrollTop;
+  pos = target = dragStartPos;
+  sc.classList.add("dragging");
+});
+window.addEventListener("mousemove", e => {
+  if (!isDragging || !canControl) return;
+  const delta = dragStartY - e.clientY;
+  const nextPos = Math.max(0, Math.min(maxScroll(), dragStartPos + delta * 1.8));
+  pos = target = nextPos;
+  sc.scrollTop = nextPos;
+  pushPosition(nextPos);
+});
+function finishMouseDrag() {
+  if (!isDragging) return;
+  isDragging = false;
+  sc.classList.remove("dragging");
+  pos = target = sc.scrollTop;
+  pushPosition(pos, {}, true);
+}
+window.addEventListener("mouseup", finishMouseDrag);
+window.addEventListener("blur", finishMouseDrag);
+
+sc.addEventListener("wheel", e => {
+  if (!canControl) return;
+  const nextPos = Math.max(0, Math.min(maxScroll(), sc.scrollTop + e.deltaY));
+  pos = target = nextPos;
+  pushPosition(nextPos);
+}, { passive: true });
+
+window.addEventListener("resize", () => requestAnimationFrame(() => syncToCurrentState(true)));
+
+document.addEventListener("keydown", e => {
+  if (e.shiftKey && (e.key === "C" || e.key === "c") && !canControl) {
+    unlockController();
+    return;
+  }
+  if (!canControl) return;
+  if (e.target.matches("textarea,input:not([type=range])")) return;
+  if (e.target.matches("input[type=range]")) return;
+
+  if (e.code === "Space") {
+    e.preventDefault();
+    const nextPlaying = !state.playing;
+    const curPos = sc.scrollTop;
+    pos = target = curPos;
+    pushPosition(curPos, { playing: nextPlaying }, true);
+    toast(nextPlaying ? "Playing" : "Paused");
+  }
+  if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+    e.preventDefault();
+    const delta = e.key === "ArrowUp" ? 0.4 : -0.4;
+    const nextSpeed = Math.max(0, Math.min(12, +((state.speed ?? 2.0) + delta).toFixed(1)));
+    const curPos = sc.scrollTop;
+    pos = target = curPos;
+    pushPatch({ speed: nextSpeed, ...getAnchor(curPos) }, true);
+    toast(`Speed ${nextSpeed.toFixed(1)}`);
+  }
+});
+
+onSnapshot(roomRef, snap => {
+  if (!snap.exists()) {
+    if (canControl) pushPatch(state, true);
+    return;
+  }
+  const next = snap.data();
+  const speedOrPlayChanged =
+    (next.speed !== undefined && next.speed !== lastSyncedSpeed) ||
+    (next.playing !== undefined && next.playing !== lastSyncedPlaying);
+
+  state = { ...state, ...next };
+  lastSyncedSpeed = state.speed;
+  lastSyncedPlaying = state.playing;
+  applyVisuals(state);
+
+  if (isDragging || Date.now() < ignoreSnapshotsUntil) return;
+  syncToCurrentState(speedOrPlayChanged);
+});
+
+function animate(t) {
+  const dt = Math.min(0.05, (t - lastFrame) / 1000 || 0);
+  lastFrame = t;
+  const max = maxScroll();
+  if (!isDragging) {
+    if (state.playing) target += (state.speed || 0) * 20 * dt;
+    target = Math.max(0, Math.min(max, target));
+    const d = target - pos;
+    if (Math.abs(d) > 0.05) pos += d * (1 - Math.exp(-(state.softness || 16) * dt));
+    else pos = target;
+    sc.scrollTop = pos;
+  }
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+</script>
+</body></html>
